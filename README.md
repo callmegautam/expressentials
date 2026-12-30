@@ -82,7 +82,33 @@ app.use(errorHandler());
 // Option: app.use(errorHandler({ log: false }))
 ```
 
-Responds with `{ error: { message, statusCode, details? } }`.
+Responds with `{ error: { message, statusCode, details? } }` by default.
+
+To opt into [RFC 9457 Problem Details](https://www.rfc-editor.org/rfc/rfc9457.html),
+register the handler after your routes:
+
+```ts
+app.use(errorHandler({ format: "problem+json" }));
+```
+
+Responses use `application/problem+json`. For example, a `NotFound` error can produce:
+
+```json
+{
+  "type": "about:blank",
+  "title": "Not Found",
+  "status": 404,
+  "detail": "User 42 not found",
+  "instance": "/users/42"
+}
+```
+
+Set `typeBaseUrl: "https://example.com/problems"` to use a problem type such as
+`https://example.com/problems/404` instead. The instance path excludes the query
+string. When available, the request ID is included as `requestId`. Validation
+details appear under `errors`; other `ApiError` details stay under `details`.
+Use client-safe messages and details in these errors. Unexpected errors return
+a generic 500 response.
 
 ### requestId — Request ID middleware
 

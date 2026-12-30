@@ -2,11 +2,13 @@ import { describe, it, expect, vi } from "vitest";
 import type { Request, Response } from "express";
 import { errorHandler } from "../error-handler";
 import { ApiError } from "../../errors/api-error";
+import { NotFound, ValidationError } from "../../errors/http-error";
 import { message } from "../../message";
 
 function mockRes() {
   const res: Partial<Response> = {};
   res.status = vi.fn().mockReturnValue(res);
+  res.type = vi.fn().mockReturnValue(res);
   res.json = vi.fn().mockReturnValue(res);
   return res as Response;
 }
@@ -84,5 +86,71 @@ describe("errorHandler", () => {
     expect(next).toHaveBeenCalledWith(error);
     expect(res.status).not.toHaveBeenCalled();
     expect(res.json).not.toHaveBeenCalled();
+  });
+});
+
+describe("errorHandler with problem+json", () => {
+  it("uses the HTTP title and omits the query string from instance", () => {
+    const req = { originalUrl: "/users/42?view=full", requestId: "req-42" } as Request;
+    const res = mockRes();
+    errorHandler({ format: "problem+json" })(new NotFound("User 42 not found"), req, res, vi.fn());
+
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.type).toHaveBeenCalledWith("application/problem+json");
+    expect(res.json).toHaveBeenCalledWith({
+      type: "about:blank",
+      title: "Not Found",
+      status: 404,
+      detail: "User 42 not found",
+      instance: "/users/42",
+      requestId: "req-42",
+    });
+  });
+
+  it("puts validation details in errors without replacing reserved members", () => {
+    const details = { status: 200, field: "status" };
+    const handler = errorHandler({
+      format: "problem+json",
+      typeBaseUrl: "https://example.com/problems/",
+    });
+    const res = mockRes();
+    handler(new ValidationError("Invalid input", details), {} as Request, res, vi.fn());
+
+    expect(res.status).toHaveBeenCalledWith(422);
+    expect(res.json).toHaveBeenCalledWith({
+      type: "https://example.com/problems/422",
+      title: "Unprocessable Entity",
+      status: 422,
+      detail: "Invalid input",
+      errors: details,
+    });
+  });
+
+  it("keeps ordinary API details as a separate extension", () => {
+    const res = mockRes();
+    const err = new ApiError(400, "Invalid", { type: "custom" });
+    errorHandler({ format: "problem+json" })(err, {} as Request, res, vi.fn());
+    expect(res.json).toHaveBeenCalledWith({
+      type: "about:blank",
+      title: "Bad Request",
+      status: 400,
+      detail: "Invalid",
+      details: { type: "custom" },
+    });
+  });
+
+  it("does not return unknown error messages or stack traces", () => {
+    const res = mockRes();
+    const handler = errorHandler({ format: "problem+json", log: false });
+    handler(new Error("internal detail"), {} as Request, res, vi.fn());
+
+    expect(res.status).toHaveBeenCalledWith(500);
+    expect(res.type).toHaveBeenCalledWith("application/problem+json");
+    expect(res.json).toHaveBeenCalledWith({
+      type: "about:blank",
+      title: "Internal Server Error",
+      status: 500,
+      detail: message.internalServerError,
+    });
   });
 });

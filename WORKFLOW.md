@@ -154,6 +154,11 @@ Response:
 For unexpected errors, `errorHandler()` returns a generic `500` response so
 internal implementation details are not leaked to clients.
 
+To use Problem Details instead, replace the final middleware with
+`app.use(errorHandler({ format: "problem+json" }))`. Register `requestId()`
+before routes to include a request identifier in problem responses. The handler
+keeps the HTTP status code and omits the query string from `instance`.
+
 ## Contribution Note
 
 Workflow documentation is a useful contribution for this project because the
