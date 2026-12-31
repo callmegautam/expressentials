@@ -18,6 +18,7 @@ export { getRequestContext, getLogger, getRequestId, runWithContext } from "./co
 export { parseQuery } from "./query-parser/index.js";
 export {
   errorHandler,
+  type ErrorHandlerOptions,
   requestId,
   requestContext,
   httpLogger,
